@@ -1,0 +1,10 @@
+{
+  "working_animation": "robot-working",
+  "done_animation": "robot-done",
+  "working_delay_seconds": 20,
+  "done_min_seconds": 20,
+  "loop_working": false,
+  "size": 360,
+  "position": "bottom-right",
+  "mute": false
+}
