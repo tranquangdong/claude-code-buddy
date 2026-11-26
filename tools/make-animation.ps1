@@ -6,6 +6,7 @@
 #     -Width 360            chiều ngang khung (mặc định 360)
 #     -Chroma 00FF00        xoá nền màu (phông xanh): mã màu hex
 #     -Similarity 0.25      độ "rộng" khi xoá nền màu (0.01–1)
+#     -Rembg                tách nền tự động bằng AI (cần: pip install "rembg[cpu,cli]")
 #     -Use working|done     đặt luôn làm animation "đang làm" hoặc "xong việc"
 #     -Out <thư mục>        nơi lưu (mặc định %USERPROFILE%\.claude-buddy\animations)
 param(
@@ -15,6 +16,7 @@ param(
     [int]$Width = 360,
     [string]$Chroma = '',
     [double]$Similarity = 0.25,
+    [switch]$Rembg,
     [ValidateSet('', 'working', 'done')][string]$Use = '',
     [string]$Out = (Join-Path $env:USERPROFILE '.claude-buddy\animations')
 )
@@ -32,6 +34,16 @@ $vf = "fps=$Fps,scale=${Width}:-2:flags=lanczos"
 if ($Chroma) { $vf += (",colorkey=0x{0}:{1}:0.08" -f $Chroma.TrimStart('#'), $Similarity.ToString([Globalization.CultureInfo]::InvariantCulture)) }
 & ffmpeg -loglevel error -y @dec -i $InputFile -vf "$vf,format=rgba" (Join-Path $dir 'frames\%04d.png')
 if ($LASTEXITCODE -ne 0) { throw 'ffmpeg lỗi khi tách khung hình' }
+if ($Rembg) {
+    if (-not (Get-Command rembg -ErrorAction SilentlyContinue)) { throw 'Cần rembg: pip install "rembg[cpu,cli]"' }
+    Write-Host 'Đang tách nền bằng AI (lần đầu sẽ tải model, hơi lâu)…'
+    $tmpd = Join-Path $env:TEMP ("buddy-rembg-" + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $tmpd | Out-Null
+    & rembg p (Join-Path $dir 'frames') $tmpd
+    if ($LASTEXITCODE -ne 0) { throw 'rembg lỗi khi tách nền' }
+    Move-Item -Path (Join-Path $tmpd '*.png') -Destination (Join-Path $dir 'frames') -Force
+    Remove-Item $tmpd -Recurse -Force
+}
 & ffmpeg -loglevel error -y -i $InputFile -vn -ac 1 -ar 22050 -c:a pcm_s16le (Join-Path $dir 'audio.wav') 2>$null
 if ($LASTEXITCODE -ne 0) { Remove-Item (Join-Path $dir 'audio.wav') -ErrorAction SilentlyContinue }
 
